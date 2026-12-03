@@ -64,7 +64,9 @@ def build(cfg: dict, only: list[str] | None = None):
             continue
         if not only and not pcfg.get("enabled", True):
             continue
-        pacing = PacingConfig(**(pcfg.get("pacing") or {}))
+        pacing_cfg = dict(pcfg.get("pacing") or {})
+        pacing_cfg.setdefault("quiet_hours", cfg.get("quiet_hours"))
+        pacing = PacingConfig(**pacing_cfg)
         fetcher = Fetcher(
             name,
             pacing,
@@ -73,5 +75,5 @@ def build(cfg: dict, only: list[str] | None = None):
             proxy=proxy_for(name, pcfg),
             proxy_fallback_direct=bool(cfg.get("proxy_fallback_direct", True)),
         )
-        out.append((cls(pcfg), fetcher))
+        out.append((cls(pcfg, cfg), fetcher))
     return out, data_dir

@@ -13,12 +13,14 @@ import random
 import re
 import time
 from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Optional
 
 import httpx
 
 log = logging.getLogger(__name__)
+JST = timezone(timedelta(hours=9))
 
 _CHALLENGE_MARKERS = re.compile(
     r"g-recaptcha|hcaptcha|cf-chl|challenge-platform|AwsWafIntegration|gokuProps|captcha", re.I
@@ -44,6 +46,9 @@ class PacingConfig:
     block_cooldown: float = 600  # pause after a block before trying again
     auto_tune: bool = True  # creep toward min_interval while no blocks occur
     tune_after: int = 30  # successful polls before each 10% step down
+    # Slow down at night (JST) when few projects are posted: fewer requests per day
+    # means a lower bot-detection profile for the daytime polling that matters.
+    quiet_hours: Optional[dict] = None  # {"start": 1, "end": 6, "multiplier": 2}
 
 
 class Pacer:
@@ -70,7 +75,15 @@ class Pacer:
 
     def next_delay(self) -> float:
         j = self.cfg.jitter
-        return self.current * random.uniform(1 - j, 1 + j)
+        delay = self.current * random.uniform(1 - j, 1 + j)
+        q = self.cfg.quiet_hours
+        if q:
+            hour = datetime.now(JST).hour
+            start, end = int(q.get("start", 1)), int(q.get("end", 6))
+            inside = start <= hour < end if start <= end else (hour >= start or hour < end)
+            if inside:
+                delay *= float(q.get("multiplier", 2))
+        return delay
 
     def on_success(self) -> bool:
         """Returns True if this success ends a blocked period."""
@@ -129,15 +142,23 @@ class Fetcher:
         )
 
     async def _request(self, url: str) -> httpx.Response:
-        try:
-            return await self.client.get(url)
-        except (httpx.ProxyError, httpx.ConnectError, httpx.ConnectTimeout) as e:
-            if not (self.proxy and self.fallback):
-                raise
-            # The proxy itself is unreachable: don't miss projects, go direct for this request.
-            log.warning("[%s] proxy failed (%s); fetching directly", self.name, type(e).__name__)
-            self._direct = self._direct or self._make(None)
-            return await self._direct.get(url)
+        proxy_errors = (httpx.ProxyError, httpx.ConnectError, httpx.ConnectTimeout)
+        last: Exception | None = None
+        # The proxy provider sometimes refuses a connection ("403 Forbidden" on CONNECT)
+        # and accepts the next one: retry through the proxy a couple of times first.
+        for wait in (0, 1.0, 2.0) if self.proxy else (0,):
+            if wait:
+                await asyncio.sleep(wait)
+            try:
+                return await self.client.get(url)
+            except proxy_errors as e:
+                last = e
+        if not (self.proxy and self.fallback):
+            raise last  # type: ignore[misc]
+        # Proxy still failing: don't miss projects, go direct for this request.
+        log.warning("[%s] proxy failed 3x (%s: %s); fetching directly", self.name, type(last).__name__, last)
+        self._direct = self._direct or self._make(None)
+        return await self._direct.get(url)
 
     async def get(self, url: str, *, detail: bool = False) -> str:
         if detail:

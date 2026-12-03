@@ -9,7 +9,7 @@ from datetime import datetime
 from ..fetcher import Fetcher
 from ..models import Project
 from ..util import JST, ago_to_minutes, jp_date, text_of
-from .base import Platform, dedupe
+from .base import Platform
 
 log = logging.getLogger(__name__)
 BASE = "https://crowdworks.jp"
@@ -78,6 +78,9 @@ def parse_detail(html: str, p: Project) -> None:
         p.extra["contracted"] = int(m.group(1))
     if m := re.search(r"募集人数\s*(\d+)\s*人", t):
         p.extra["wanted"] = int(m.group(1))
+    # Full description (the list only has a digest) - used for keyword exclusion.
+    if (i := t.find("仕事の詳細")) >= 0:
+        p.extra["body"] = t[i : i + 5000]
 
 
 def parse_employer(html: str, p: Project) -> None:
@@ -103,11 +106,8 @@ class Crowdworks(Platform):
             urls.append(f"{BASE}/public/jobs/search?category_id={cid}&order=new")
         return urls
 
-    async def list_new(self, f: Fetcher) -> list[Project]:
-        items: list[Project] = []
-        for i, url in enumerate(self.list_urls()):
-            items += parse_list(await f.get(url, detail=i > 0))
-        return dedupe(items)
+    def parse_page(self, html: str) -> list[Project]:
+        return parse_list(html)
 
     async def enrich(self, f: Fetcher, p: Project) -> Project:
         try:

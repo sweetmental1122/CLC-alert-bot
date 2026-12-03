@@ -56,8 +56,10 @@ Each platform posts to its own channel through an Incoming Webhook URL set in `.
 
 Each site gets its own loop, so a slowdown on one site doesn't delay the others.
 
-- **Default intervals:** CrowdWorks 60 s, Lancers 60 s, Coconala 90 s, each with ±20% random jitter.
-- **Auto-tune:** after every 30 clean polls the interval drops by 10%, down to `min_interval` (30 / 40 / 45 s).
+- **One request per check:** CrowdWorks and Coconala are read from the site-wide "newest" list and filtered by category on our side. If every project on page 1 is new (a burst, or after a pause), pages 2–3 are read too, so nothing slips through.
+- **Default intervals:** CrowdWorks 30 s, Coconala 45 s, Lancers 60 s, each with ±20% random jitter.
+- **Night-time slowdown:** between 01:00 and 06:00 JST the intervals double. Few projects are posted then, and a lower daily request count keeps the bot's profile low. Configure with `quiet_hours`.
+- **Auto-tune:** after every 30 clean polls the interval drops by 10%, down to `min_interval` (CrowdWorks 20 s, Coconala 30 s, Lancers 40 s).
 - **When a site pushes back** (403/429, an AWS WAF challenge, or a CAPTCHA page), the bot:
   - pauses for `block_cooldown`
   - doubles its interval
@@ -66,14 +68,15 @@ Each site gets its own loop, so a slowdown on one site doesn't delay the others.
 - **No CAPTCHA solving.** The bot never tries to solve or get around a CAPTCHA. Slowing down is the only response.
 - **User agent:** it sends a plain bot user agent. On Coconala, a client that claims to be full Chrome without running JavaScript is exactly what triggers the WAF challenge.
 
-**Proxies:** set `PROXY_URL` for all sites, or `CROWDWORKS_PROXY` / `LANCERS_PROXY` / `COCONALA_PROXY` per site. Both `http://user:pass@host:port` and the provider format `host:port:user:pass` work. If the proxy itself can't be reached, that request goes out directly instead, so no projects are missed. Set `proxy_fallback_direct: false` in `config.yaml` to turn this off.
+**Proxies:** set `PROXY_URL` for all sites, or `CROWDWORKS_PROXY` / `LANCERS_PROXY` / `COCONALA_PROXY` per site. Both `http://user:pass@host:port` and the provider format `host:port:user:pass` work. If the proxy refuses a connection, the bot retries through it twice more. Only if it still fails does that one request go out directly, so no projects are missed. Set `proxy_fallback_direct: false` in `config.yaml` to turn this off.
 
 ## Categories (defaults in `config.yaml`)
 
-- **CrowdWorks:** polls the groups 226 (システム開発) and 230 (ホームページ制作・Webデザイン). Only the web-related sub-categories listed in `allowed_category_ids` are posted. Mobile apps, games, Windows apps and scraping are left out.
-- **Coconala:** polls 11 (IT相談・システム開発) and 22 (Webサイト制作・Webデザイン). PC support, hardware, electronics and IT consulting are excluded.
+- **CrowdWorks:** reads the site-wide newest list. Only the web and system sub-categories in `allowed_category_ids` (from the groups システム開発 and ホームページ制作・Webデザイン) are posted. Mobile apps, games, Windows apps and scraping are left out.
+- **Coconala:** reads the site-wide request list and keeps the parent categories 11 (IT相談・システム開発) and 22 (Webサイト制作・Webデザイン). PC support, hardware, electronics and IT consulting are excluded.
 - **Lancers:** `/work/search/system` and `/work/search/web`, newest first, open jobs only.
-- **Keywords:** `include_keywords` / `exclude_keywords` narrow things further, for example `["Laravel", "React"]`.
+- **Excluded topics (all platforms):** projects mentioning YouTube, SNS or Instagram are not posted. The check covers the title, the summary and the full description. It ignores case and full-width/half-width differences, so ＳＮＳ and ＹｏｕＴｕｂｅ also match. It also catches the Japanese spellings (ユーチューブ, インスタグラム, インスタ), but not インスタンス, as in a server instance. Edit the top-level `exclude_keywords` / `exclude_patterns` in `config.yaml` to add more, for example TikTok.
+- **Keywords per platform:** `include_keywords` / `exclude_keywords` narrow things further, for example `["Laravel", "React"]`.
 
 ## Tests
 

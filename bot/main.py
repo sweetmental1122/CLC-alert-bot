@@ -33,7 +33,7 @@ async def watch(plat: Platform, f: Fetcher, store: SeenStore, slack: Slack, cfg:
         delay = f.pacer.next_delay()
         try:
             t0 = time.monotonic()
-            items = await plat.list_new(f)
+            items = await plat.list_new(f, store.has if seeded else None)
             if f.pacer.on_success():
                 await slack.alert(plat.name, f"✅ {plat.label}: access is back to normal. Polling every ~{f.pacer.current:.0f}s.")
             if down_since and time.time() - down_since > 1800:
@@ -55,6 +55,10 @@ async def watch(plat: Platform, f: Fetcher, store: SeenStore, slack: Slack, cfg:
                         store.add(p.key, plat.name, notified=False)
                         continue
                     await plat.enrich(f, p)
+                    if kw := plat.excluded_by_keyword(p):  # full description may only be known now
+                        log.info("[%s] skip %s: contains %r", plat.name, p.id, kw)
+                        store.add(p.key, plat.name, notified=False)
+                        continue
                     if plat.is_admin(p):  # official flag may only show up on the client page
                         log.info("[%s] skip official/admin post %s (%s)", plat.name, p.id, p.client_name)
                         store.add(p.key, plat.name, notified=False)

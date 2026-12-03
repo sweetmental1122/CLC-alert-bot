@@ -16,7 +16,7 @@ from bs4 import BeautifulSoup
 from ..fetcher import Fetcher
 from ..models import Project
 from ..util import ago_to_minutes, jp_date, text_of
-from .base import Platform, dedupe
+from .base import Platform
 
 log = logging.getLogger(__name__)
 BASE = "https://www.lancers.jp"
@@ -122,11 +122,8 @@ class Lancers(Platform):
     def list_urls(self) -> list[str]:
         return list(self.cfg.get("list_urls") or [])
 
-    async def list_new(self, f: Fetcher) -> list[Project]:
-        items: list[Project] = []
-        for i, url in enumerate(self.list_urls()):
-            items += [p for p in parse_list(await f.get(url, detail=i > 0)) if not p.extra.get("closed")]
-        return dedupe(items)
+    def parse_page(self, html: str) -> list[Project]:
+        return [p for p in parse_list(html) if not p.extra.get("closed")]
 
     async def enrich(self, f: Fetcher, p: Project) -> Project:
         try:

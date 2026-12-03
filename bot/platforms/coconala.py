@@ -1,10 +1,9 @@
 from __future__ import annotations
 
-from ..fetcher import Fetcher
 from ..models import Project
 from ..nuxt import NuxtState
 from ..util import from_epoch, minutes_since
-from .base import Platform, dedupe
+from .base import Platform
 
 BASE = "https://coconala.com"
 
@@ -46,7 +45,10 @@ def parse_list(html: str) -> list[Project]:
                 client_url=f"{BASE}/users/{r['userId']}" if r.get("userId") else "",
                 client_avatar=(icon if icon.startswith("http") else BASE + icon) if icon else "",
                 client_last_login_minutes=minutes_since(last_login),
-                extra={"finished": bool(r.get("isRecruitmentFinished"))},
+                extra={
+                    "finished": bool(r.get("isRecruitmentFinished")),
+                    "parent_category_id": r.get("parentMasterCategoryId"),
+                },
             )
         )
     return out
@@ -62,11 +64,8 @@ class Coconala(Platform):
             urls.append(f"{BASE}/requests/categories/{cid}")
         return urls
 
-    async def list_new(self, f: Fetcher) -> list[Project]:
-        items: list[Project] = []
-        for i, url in enumerate(self.list_urls()):
-            items += [p for p in parse_list(await f.get(url, detail=i > 0)) if not p.extra["finished"]]
-        return dedupe(items)
+    def parse_page(self, html: str) -> list[Project]:
+        return [p for p in parse_list(html) if not p.extra["finished"]]
 
     # Everything (applicants, deadline, last login, avatar) is on the list page,
     # so no extra requests are needed: enrich() is the base no-op.

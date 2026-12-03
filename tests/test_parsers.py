@@ -95,3 +95,64 @@ def test_pacer_backs_off_and_learns_floor(tmp_path):
     assert pc.on_block() is True
     assert pc.floor == 81 and pc.current == 108
     assert Pacer("x", cfg, tmp_path / "p.json").floor == 81  # persisted
+
+
+# --- keyword exclusion / paging / quiet hours ----------------------------------------
+import yaml  # noqa: E402
+
+from bot.platforms.base import with_page  # noqa: E402
+from bot.platforms.coconala import Coconala  # noqa: E402
+
+GLOBAL = yaml.safe_load((Path(__file__).parent.parent / "config.example.yaml").read_text(encoding="utf-8"))
+
+
+def _p(title, summary="", body=""):
+    p = Project("crowdworks", "1", title, "u", summary=summary, client_name="x")
+    p.extra["body"] = body
+    return p
+
+
+def test_default_exclusions():
+    plat = Crowdworks({}, GLOBAL)
+    excluded = [
+        "YouTube動画の編集", "ＹｏｕＴｕｂｅ運用代行", "ユーチューブ台本", "SNS運用代行", "ＳＮＳ投稿作成",
+        "Instagramリール制作", "インスタグラム運用", "インスタ投稿の作成",
+    ]
+    for t in excluded:
+        assert plat.excluded_by_keyword(_p(t)), t
+    assert plat.excluded_by_keyword(_p("LP制作", body="完成後はSNSで告知します"))  # found in full description
+    kept = ["Laravel 管理画面の改修", "AWS EC2インスタンス構築", "DNS設定とサーバー移行", "React SPA 開発"]
+    for t in kept:
+        assert not plat.excluded_by_keyword(_p(t)), t
+
+
+def test_with_page():
+    assert with_page("https://a/x?order=new", 1) == "https://a/x?order=new"
+    assert with_page("https://a/x?order=new", 2) == "https://a/x?order=new&page=2"
+    assert with_page("https://a/requests", 3) == "https://a/requests?page=3"
+
+
+def test_coconala_parent_filter():
+    plat = Coconala({"allowed_parent_category_ids": [11]}, {})
+    items = plat.parse_page(read("coconala_list.html"))
+    assert items and all(i.extra["parent_category_id"] == 11 for i in items if plat.passes_list_filter(i))
+    assert not plat.passes_list_filter(Project("coconala", "9", "t", "u", extra={"parent_category_id": 5}))
+
+
+def test_quiet_hours_multiplier(tmp_path, monkeypatch):
+    import bot.fetcher as fm
+
+    cfg = PacingConfig(interval=30, min_interval=20, max_interval=900, jitter=0,
+                       quiet_hours={"start": 1, "end": 6, "multiplier": 2})
+    pc = Pacer("q", cfg, tmp_path / "p.json")
+
+    class FakeDT:
+        def __init__(self, h): self.h = h
+        def now(self, tz=None):
+            from datetime import datetime
+            return datetime(2026, 12, 4, self.h, 0, tzinfo=tz)
+
+    monkeypatch.setattr(fm, "datetime", FakeDT(3))
+    assert pc.next_delay() == 60
+    monkeypatch.setattr(fm, "datetime", FakeDT(10))
+    assert pc.next_delay() == 30

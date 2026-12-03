@@ -1,47 +1,64 @@
-# Copy to config.yaml and edit. Secrets (Slack URL/token, proxies) go in .env, not here.
+# Copy to config.yaml and edit. Secrets (Slack URLs, proxy) go in .env, not here.
 
 # On the very first run, remember everything currently listed WITHOUT notifying,
 # so you only get projects posted after the bot started.
 notify_existing_on_first_run: false
 forget_after_days: 60
-data_dir: data
+# If the proxy itself is unreachable, fetch directly for that request instead of missing projects.
+proxy_fallback_direct: true
 
-# Pacing (per platform), in seconds:
-#   interval      starting poll interval
-#   min_interval  hard floor; with auto_tune the bot creeps from interval down to this
-#                 (10% every `tune_after` clean polls)
-#   max_interval  ceiling while backing off
+# --- Exclusions for ALL platforms (checked on title + summary + full description) ---------
+# Matching ignores case and full-width/half-width differences (ＳＮＳ = SNS, ＹｏｕＴｕｂｅ = YouTube).
+exclude_keywords: []          # plain substrings, e.g. ["TikTok", "ブログ記事"]
+exclude_patterns:             # regular expressions
+  - "youtube|ユーチューブ|ユーチューバー|ようつべ"
+  - "(?<![a-z])sns(?![a-z])"                    # "SNS" as a word (not inside e.g. "dnsns")
+  - "instagram|インスタグラム|インスタ(?!ンス)"     # "インスタ" but not "インスタンス" (server instance)
+
+# --- Night-time slowdown (JST) -----------------------------------------------------------
+# Few projects are posted at night; polling less then keeps the daily request count, and so
+# the bot-detection profile, low without slowing the daytime checks. Remove to disable.
+quiet_hours: {start: 1, end: 6, multiplier: 2}
+
+# --- Pacing (per platform), in seconds --------------------------------------------------
+#   interval       starting poll interval (one poll = one list-page request)
+#   min_interval   hard floor; with auto_tune the bot creeps from interval down to this
+#                  (10% every `tune_after` clean polls)
+#   max_interval   ceiling while backing off
 #   block_cooldown pause after the site shows a bot check / 403 / 429
-# When a site pushes back, the bot doubles its interval, raises its learned floor
-# to 1.5x the interval that got blocked (saved in data/pacing.json), and alerts Slack.
+# When a site pushes back, the bot doubles its interval, raises its learned floor to 1.5x
+# the interval that got blocked (saved in data/pacing.json) and alerts Slack.
 # It never tries to solve or bypass a CAPTCHA.
+# catch_up_pages: if every project on page 1 is new (a burst, or after a pause), pages
+# 2..N are read too, so nothing is missed.
 
 platforms:
   crowdworks:
     enabled: true
-    # 226 = システム開発 (group), 230 = ホームページ制作・Webデザイン (group)
-    search_category_ids: [226, 230]
-    # Only these sub-categories are notified (empty list = everything in the groups above).
-    # The groups also contain non-web work (scraping, data entry, mobile apps...), hence the list.
-    allowed_category_ids: [173, 2, 241, 83, 12, 8, 342, 25, 1, 78, 7, 14, 15, 16, 17, 20, 77, 349]
-    excluded_category_ids: []
+    # ONE request per poll: the site-wide "newest" list (all categories), filtered below.
+    list_urls:
+      - https://crowdworks.jp/public/jobs/search?order=new
+    # Only these sub-categories are notified:
     #   173 Webプログラミング, 2 サイト構築・ウェブ開発, 241 Web開発・システム設計,
     #   83 業務システム・ソフトウェア, 12 データベース, 8 サーバー・ネットワーク,
-    #   342 AWS構築, 25 システム保守, 1 PM・要件定義, 78 その他(システム開発),
+    #   342 AWS構築, 25 システム保守, 1 PM・要件定義, 78 その他(システム開発), 7 CMS導入,
     #   14 ホームページ作成, 15 Webデザイン, 16 HTML/CSS, 17 LP制作, 20 WordPress,
-    #   77 UI/UX, 349 レスポンシブサイト, 7 CMS導入
+    #   77 UI/UX, 349 レスポンシブサイト
     #   (not included: 3 iPhoneアプリ, 4 Androidアプリ, 5 ゲーム, 9 Windowsアプリ, 282 スクレイピング)
-    include_keywords: []   # e.g. ["Laravel", "React"]; empty = no keyword filter
-    exclude_keywords: []
+    allowed_category_ids: [173, 2, 241, 83, 12, 8, 342, 25, 1, 78, 7, 14, 15, 16, 17, 20, 77, 349]
+    excluded_category_ids: []
+    include_keywords: []   # e.g. ["Laravel", "React"]; empty = no keyword requirement
+    exclude_keywords: []   # added to the global list above
     # Accounts flagged official by CrowdWorks are skipped automatically; these too:
     excluded_clients: ["クラウドワークス テック", "CWコンサルティング"]
     excluded_client_patterns: ["^クラウドワークス", "^crowdworks"]
+    catch_up_pages: 3
     pacing:
-      interval: 60
-      min_interval: 30
+      interval: 30
+      min_interval: 20
       max_interval: 900
       block_cooldown: 600
-      detail_gap: 1.5
+      detail_gap: 1.0
 
   lancers:
     enabled: true
@@ -53,17 +70,21 @@ platforms:
     exclude_keywords: []
     excluded_clients: ["lancers", "ランサーズ"]
     excluded_client_patterns: ["^ランサーズ", "^lancers"]
+    catch_up_pages: 2
     pacing:
       interval: 60
       min_interval: 40
       max_interval: 900
       block_cooldown: 600
-      detail_gap: 2
+      detail_gap: 1.5
 
   coconala:
     enabled: true
+    # ONE request per poll: the site-wide request list, filtered by parent category below.
+    list_urls:
+      - https://coconala.com/requests
     # 11 = IT相談・システム開発, 22 = Webサイト制作・Webデザイン
-    search_category_ids: [11, 22]
+    allowed_parent_category_ids: [11, 22]
     # 243 パソコン設定・操作サポート, 682 ハードウェア設計, 1205 電子工作代行, 1206 ITコンサル・DX相談
     excluded_category_ids: [243, 682, 1205, 1206]
     allowed_category_ids: []
@@ -71,11 +92,11 @@ platforms:
     exclude_keywords: []
     excluded_clients: ["coconala", "ココナラ"]
     excluded_client_patterns: ["^ココナラ", "^coconala"]
+    catch_up_pages: 3
     # Keep a plain user agent: a "full Chrome" UA that doesn't run JavaScript
     # is what triggers Coconala's AWS WAF challenge.
     pacing:
-      interval: 90
-      min_interval: 45
+      interval: 45
+      min_interval: 30
       max_interval: 900
       block_cooldown: 900
-      detail_gap: 2
