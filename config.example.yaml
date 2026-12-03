@@ -1,0 +1,81 @@
+# Copy to config.yaml and edit. Secrets (Slack URL/token, proxies) go in .env, not here.
+
+# On the very first run, remember everything currently listed WITHOUT notifying,
+# so you only get projects posted after the bot started.
+notify_existing_on_first_run: false
+forget_after_days: 60
+data_dir: data
+
+# Pacing (per platform), in seconds:
+#   interval      starting poll interval
+#   min_interval  hard floor; with auto_tune the bot creeps from interval down to this
+#                 (10% every `tune_after` clean polls)
+#   max_interval  ceiling while backing off
+#   block_cooldown pause after the site shows a bot check / 403 / 429
+# When a site pushes back, the bot doubles its interval, raises its learned floor
+# to 1.5x the interval that got blocked (saved in data/pacing.json), and alerts Slack.
+# It never tries to solve or bypass a CAPTCHA.
+
+platforms:
+  crowdworks:
+    enabled: true
+    # 226 = システム開発 (group), 230 = ホームページ制作・Webデザイン (group)
+    search_category_ids: [226, 230]
+    # Only these sub-categories are notified (empty list = everything in the groups above).
+    # The groups also contain non-web work (scraping, data entry, mobile apps...), hence the list.
+    allowed_category_ids: [173, 2, 241, 83, 12, 8, 342, 25, 1, 78, 7, 14, 15, 16, 17, 20, 77, 349]
+    excluded_category_ids: []
+    #   173 Webプログラミング, 2 サイト構築・ウェブ開発, 241 Web開発・システム設計,
+    #   83 業務システム・ソフトウェア, 12 データベース, 8 サーバー・ネットワーク,
+    #   342 AWS構築, 25 システム保守, 1 PM・要件定義, 78 その他(システム開発),
+    #   14 ホームページ作成, 15 Webデザイン, 16 HTML/CSS, 17 LP制作, 20 WordPress,
+    #   77 UI/UX, 349 レスポンシブサイト, 7 CMS導入
+    #   (not included: 3 iPhoneアプリ, 4 Androidアプリ, 5 ゲーム, 9 Windowsアプリ, 282 スクレイピング)
+    include_keywords: []   # e.g. ["Laravel", "React"]; empty = no keyword filter
+    exclude_keywords: []
+    # Accounts flagged official by CrowdWorks are skipped automatically; these too:
+    excluded_clients: ["クラウドワークス テック", "CWコンサルティング"]
+    excluded_client_patterns: ["^クラウドワークス", "^crowdworks"]
+    pacing:
+      interval: 60
+      min_interval: 30
+      max_interval: 900
+      block_cooldown: 600
+      detail_gap: 1.5
+
+  lancers:
+    enabled: true
+    # sort=started = newest first, open=1 = only open jobs
+    list_urls:
+      - https://www.lancers.jp/work/search/system?open=1&sort=started
+      - https://www.lancers.jp/work/search/web?open=1&sort=started
+    include_keywords: []
+    exclude_keywords: []
+    excluded_clients: ["lancers", "ランサーズ"]
+    excluded_client_patterns: ["^ランサーズ", "^lancers"]
+    pacing:
+      interval: 60
+      min_interval: 40
+      max_interval: 900
+      block_cooldown: 600
+      detail_gap: 2
+
+  coconala:
+    enabled: true
+    # 11 = IT相談・システム開発, 22 = Webサイト制作・Webデザイン
+    search_category_ids: [11, 22]
+    # 243 パソコン設定・操作サポート, 682 ハードウェア設計, 1205 電子工作代行, 1206 ITコンサル・DX相談
+    excluded_category_ids: [243, 682, 1205, 1206]
+    allowed_category_ids: []
+    include_keywords: []
+    exclude_keywords: []
+    excluded_clients: ["coconala", "ココナラ"]
+    excluded_client_patterns: ["^ココナラ", "^coconala"]
+    # Keep a plain user agent: a "full Chrome" UA that doesn't run JavaScript
+    # is what triggers Coconala's AWS WAF challenge.
+    pacing:
+      interval: 90
+      min_interval: 45
+      max_interval: 900
+      block_cooldown: 900
+      detail_gap: 2
