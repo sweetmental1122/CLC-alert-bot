@@ -82,9 +82,13 @@ def test_slack_message_shape():
     p.applicants, p.client_last_login_minutes, p.client_last_login_text = 4, 480, "約8時間"
     msg = build_message(p)
     kinds = [b["type"] for b in msg["blocks"]]
-    assert kinds[:3] == ["context", "header", "rich_text"] and "divider" in kinds and "actions" in kinds
-    assert not msg["blocks"][1]["text"]["text"].startswith("🟦")  # no colour square: the bot avatar is the icon
+    assert kinds[:2] == ["header", "rich_text"] and "divider" in kinds and "actions" in kinds
+    assert "context" not in kinds  # no "platform · ID · 検出" line
+    assert msg["blocks"][0]["text"]["text"] == p.title  # title in the (large, bold) header, no colour square
+    assert msg["blocks"][1]["elements"][0]["type"] == "rich_text_quote"  # description as a block quote
     assert p.url in msg["text"]
+    assert "[プレビュー]" in build_message(p, preview=True)["text"]
+    assert "[プレビュー]" not in str(build_message(p, preview=True)["blocks"])
     sections = [b for b in msg["blocks"] if b["type"] == "section" and "text" in b]
     links = next(b["text"]["text"] for b in sections if "Links" in b["text"]["text"])
     assert p.url in links and p.client_url not in links  # only the project link
@@ -93,21 +97,18 @@ def test_slack_message_shape():
     assert len(msg["blocks"][-2]["elements"]) == 1  # only the "Open" button
 
 
-def test_summary_rich_text_layout():
+def test_summary_is_short_quote():
     from bot.format import summary_block
 
-    raw = "【依頼内容】\n既存サイトの改修です。\nよろしくお願いします。\n\n・WordPress\n・PHP 8\n\n1. 要件定義\n2) 実装\n◯納期\n12月末"
-    els = summary_block(raw)["elements"]
-    kinds = [(e["type"], e.get("style")) for e in els]
-    assert kinds == [
-        ("rich_text_section", None), ("rich_text_section", None), ("rich_text_list", "bullet"),
-        ("rich_text_list", "ordered"), ("rich_text_section", None), ("rich_text_section", None),
-    ]
-    assert els[0]["elements"][0]["style"] == {"bold": True}  # heading
-    assert [i["elements"][0]["text"] for i in els[2]["elements"]] == ["WordPress", "PHP 8"]
-    assert [i["elements"][0]["text"] for i in els[3]["elements"]] == ["要件定義", "実装"]
-    long = summary_block("あ" * 3000)["elements"]
-    assert "続きは案件ページ" in long[-1]["elements"][0]["text"]
+    raw = "【依頼内容】\n既存サイトの改修です。\n\n◯依頼の背景・目的\nよろしくお願いします。\n・WordPress\n・PHP 8\n・MySQL\n1. 要件定義"
+    quote = summary_block(raw)["elements"][0]
+    assert quote["type"] == "rich_text_quote"
+    text = quote["elements"][0]["text"]
+    # label-only lines skipped, first 4 content lines kept, "…" because more follows
+    assert text == "既存サイトの改修です。\nよろしくお願いします。\n・WordPress\n・PHP 8…"
+    long = summary_block("あ" * 3000)["elements"][0]["elements"][0]["text"]
+    assert len(long) <= 230 and long.endswith("…")
+    assert summary_block("短い説明")["elements"][0]["elements"][0]["text"] == "短い説明"
 
 
 def test_coconala_last_login_wording():

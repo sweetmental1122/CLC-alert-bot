@@ -45,8 +45,9 @@ platforms:
     #   development  = システム開発            (/public/jobs/group/development)
     #   web_products = ホームページ制作・Webデザイン (/public/jobs/group/web_products)
     #   ec           = ECサイト・ネットショップ構築  (/public/jobs/group/ec)
+    #   ai_machine_learning = AI・機械学習     (/public/jobs/group/ai_machine_learning)
     # Other groups the bot meets are logged once ("learned group ...") so you can add them.
-    allowed_groups: [development, web_products, ec]
+    allowed_groups: [development, web_products, ec, ai_machine_learning]
     allowed_category_ids: []
     # Sub-categories to drop even inside those groups: 3 iPhoneアプリ, 4 Androidアプリ,
     # 5 ゲーム, 9 Windowsアプリ (not web)

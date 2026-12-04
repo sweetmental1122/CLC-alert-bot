@@ -6,9 +6,8 @@ Watches **CrowdWorks**, **Lancers** and **Coconala** for new web-development pro
 
 Each project is its own Slack message:
 
-- the platform name, project ID and detection time, with the channel's bot avatar beside it if `<PLATFORM>_SLACK_ICON_URL` is set
-- the title in large type
-- the description laid out with Slack rich text: headings such as 【依頼内容】 in bold, ・ / - / 1. lines as real bullet and numbered lists. Long descriptions are cut after about 1,200 characters with a note to continue on the project page.
+- the title in Slack's header style, the largest text size Slack offers, in bold. Slack has no font-size setting, so it can't be made exactly N points larger.
+- the first few lines of the description as a block quote, enough to get the gist. Label-only lines such as 【依頼内容】 are skipped, and 「…」 marks that more follows.
 - the posted date, closing date, applicants at detection time, budget, the client's name (linking to their profile) and avatar, and the client's last login exactly as the platform states it (CrowdWorks 「約8時間」, Coconala 「33分前」)
 - a 🔗 Links code block with the project URL for easy copying, plus an "Open" button
 
@@ -91,6 +90,7 @@ Each site gets its own loop, so a slowdown on one site doesn't delay the others.
   - `development` (システム開発)
   - `web_products` (ホームページ制作・Webデザイン)
   - `ec` (ECサイト・ネットショップ構築)
+  - `ai_machine_learning` (AI・機械学習)
 
   The group comes from the breadcrumb on the job page and is saved to `data/crowdworks_groups.json`, so new sub-categories are handled automatically. Groups the bot meets but doesn't watch are logged once (`learned group '...'`). iPhone/Android/Windows apps and games are dropped via `excluded_category_ids`.
 - **Coconala:** reads the site-wide request list and keeps the parent categories 11 (IT相談・システム開発) and 22 (Webサイト制作・Webデザイン). PC support, hardware, electronics and IT consulting are excluded.
