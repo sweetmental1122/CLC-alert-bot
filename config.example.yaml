@@ -67,24 +67,32 @@ platforms:
 
   lancers:
     enabled: true
-    # sort=started = newest first, open=1 = only open jobs
+    # sort=started = newest first, open=1 = only open jobs.
+    # type[] leaves out 求人 (external job ads); work_rank[] 0-3 also shows jobs flagged
+    # 市場価格と相違, which logged-out search otherwise hides.
     list_urls:
-      - https://www.lancers.jp/work/search/system?open=1&sort=started
-      - https://www.lancers.jp/work/search/web?open=1&sort=started
+      - https://www.lancers.jp/work/search/system?open=1&sort=started&type%5B%5D=project&type%5B%5D=competition&type%5B%5D=task&work_rank%5B%5D=0&work_rank%5B%5D=1&work_rank%5B%5D=2&work_rank%5B%5D=3
+      - https://www.lancers.jp/work/search/web?open=1&sort=started&type%5B%5D=project&type%5B%5D=competition&type%5B%5D=task&work_rank%5B%5D=0&work_rank%5B%5D=1&work_rank%5B%5D=2&work_rank%5B%5D=3
     include_keywords: []
     exclude_keywords: []
     excluded_clients: ["lancers", "ランサーズ"]
     excluded_client_patterns: ["^ランサーズ", "^lancers"]
     catch_up_pages: 2
-    # Lancers currently answers automated requests with an AWS WAF CAPTCHA. The bot does
-    # not try to get past it: it checks again every 30 minutes and posts to Slack when
-    # access works again.
+    # Since 2026-12-04 Lancers answers plain HTTP requests with an AWS WAF CAPTCHA, so the
+    # bot reads it through its own visible Chrome window (profile: data/lancers_browser).
+    # When Lancers shows "Human Verification", the bot posts to the Lancers Slack channel and
+    # waits until you solve it in that window. It never solves or hides from the CAPTCHA.
+    # Set enabled: false to go back to plain HTTP.
+    browser:
+      enabled: true
+      channel: chrome          # your installed Google Chrome; "" = Playwright's own Chromium
+      reminder_minutes: 30     # re-post the "please solve it" message this often
     pacing:
-      interval: 4
-      min_interval: 3
-      max_interval: 1800
-      block_cooldown: 1800
-      detail_gap: 1.5
+      interval: 10             # each poll loads 2 pages in the window; a CAPTCHA raises the floor
+      min_interval: 6
+      max_interval: 900
+      block_cooldown: 600
+      detail_gap: 2
 
   coconala:
     enabled: true

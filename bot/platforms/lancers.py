@@ -1,21 +1,24 @@
 """Lancers.
 
-NOTE: Lancers was in scheduled maintenance while this module was written, so it
-could not be checked against the live pages. It deliberately keys off stable
-things (URL shapes like /work/detail/<id> and /client/<name>, and Japanese
-labels like 提案数 / 掲載日 / 最終ログイン) instead of CSS class names. Run
-`python -m bot.check lancers` once the site is up to confirm it parses.
+Search pages are parsed by their `.p-search-job-media` card classes (checked against
+the live site on 2026-12-04, tests/fixtures/lancers_list.html). If Lancers renames
+them, a fallback keys off /work/detail/<id> and /client/<name> links only.
+
+Logged-out pages show no posting date; the closing time comes from 「あと6日」.
+Since 2026-12-04 the pages are read through a Chrome window (bot/browser.py),
+because plain HTTP requests get an AWS WAF CAPTCHA.
 """
 from __future__ import annotations
 
 import logging
 import re
+from datetime import datetime, timedelta
 
 from bs4 import BeautifulSoup
 
 from ..fetcher import Fetcher
 from ..models import Project
-from ..util import ago_to_minutes, jp_date, text_of
+from ..util import JST, ago_to_minutes, jp_date, text_of
 from .base import Platform
 
 log = logging.getLogger(__name__)
@@ -47,8 +50,74 @@ def _container(a):
     return best
 
 
+def _clean(s: str) -> str:
+    return re.sub(r"\s+", " ", s or "").strip()
+
+
+def _parse_card(card) -> Project | None:
+    """One `.p-search-job-media` search card, or a `新着の仕事` carousel item.
+
+    Class names as used by the public Lancers bots (devx1113, ClearRise, tanasato118)."""
+    a = card.select_one("a.p-search-job-media__title, .p-search-job__latest-media-title, a[href*='/work/detail/']")
+    href = (a.get("href") if a else "") or ""
+    m = _DETAIL.match(href) or re.search(r"goToLjpWorkDetail\((\d+)\)", card.get("onclick") or "")
+    if not m:
+        return None
+    jid = m.group(1)
+    for tags in a.select("ul.p-search-job-media__tags, .p-search-job-media__tags") if a else []:
+        tags.extract()  # NEW / 初回 / PR badges sit inside the title link
+    p = Project(platform="lancers", id=jid, title=_clean(a.get_text(" ") if a else ""), url=f"{BASE}/work/detail/{jid}")
+
+    badge = card.select_one('[class*="c-badge--worktype-"]')
+    p.extra["work_type"] = _clean(badge.get_text()) if badge else ""
+    status = card.select_one(".p-search-job-media__time-text")
+    p.extra["closed"] = bool(status and "募集終了" in status.get_text())
+    p.extra["pinned"] = card.select_one(".p-search-job-media__tag--top") is not None
+    if price := card.select_one(".p-search-job-media__price"):
+        p.budget = re.sub(r"\s+円", "円", _clean(price.get_text(" ")))
+    # Two description blocks: requirement badges (経験者優遇 …), then the job text excerpt.
+    descs = [d for d in (x.get_text("\n", strip=True) for x in card.select(".c-media__description")) if d]
+    p.summary = descs[-1] if descs else ""
+    if len(descs) > 1:
+        p.extra["requirements"] = descs[0].replace("\n", " / ")
+    # Logged-out pages show no dates, only 「あと6日」: work the closing time out from that.
+    if rem := card.select_one(".p-search-job-media__time-remaining"):
+        if m := re.search(r"あと\s*(\d+)\s*(日|時間|分)", rem.get_text()):
+            unit = {"日": "days", "時間": "hours", "分": "minutes"}[m.group(2)]
+            p.closes_at = datetime.now(JST) + timedelta(**{unit: int(m.group(1))})
+    if divs := card.select(".p-search-job__division"):
+        p.category = _clean(divs[0].get_text())
+    if nums := card.select(".p-search-job-media__propose-number"):
+        if nums[0].get_text(strip=True).isdigit():
+            p.applicants = int(nums[0].get_text(strip=True))
+    if ca := card.select_one(".p-search-job-media__avatar-note a, a[href^='/client/']"):
+        if cm := _CLIENT.match(ca.get("href") or ""):
+            p.client_id = cm.group(1)
+            p.client_url = f"{BASE}/client/{p.client_id}"
+        p.client_name = _clean(ca.get_text()) or p.client_id
+    if img := card.select_one(".c-avatar__image, .p-search-job-media__avatar img"):
+        p.client_avatar = _abs(img.get("data-src") or img.get("src") or "")
+    return p
+
+
 def parse_list(html: str) -> list[Project]:
     soup = BeautifulSoup(html, "lxml")
+    # Full search cards first; the 新着の仕事 carousel (title + price only) adds just the
+    # jobs that aren't in the list itself.
+    cards = soup.select(".p-search-job-media") + soup.select(".p-search-job__latest-carousel-item")
+    if cards:
+        out: dict[str, Project] = {}
+        for card in cards:
+            p = _parse_card(card)
+            # 求人 = external job ads, not projects you can propose to
+            if p and p.title and p.id not in out and p.extra.get("work_type") != "求人":
+                out[p.id] = p
+        return list(out.values())
+    return _parse_list_generic(soup)
+
+
+def _parse_list_generic(soup) -> list[Project]:
+    """Fallback if Lancers renames its card classes: key off /work/detail/ links only."""
     out: dict[str, Project] = {}
     for a in soup.find_all("a", href=_DETAIL):
         jid = _DETAIL.match(a["href"]).group(1)

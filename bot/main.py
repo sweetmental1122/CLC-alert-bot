@@ -105,7 +105,7 @@ async def watch(plat: Platform, f: Fetcher, store: SeenStore, slack: Slack, cfg:
 
 
 def _startup_text(plat, f, store_count: int) -> str:
-    via = "proxy" if f.proxy else "direct connection"
+    via = "Chrome window" if hasattr(f, "notify") else "proxy" if f.proxy else "direct connection"
     first = "" if store_count else "\nFirst run: projects already listed are remembered silently; only new ones will be posted."
     return (
         f"🟢 *CLC alert bot started* — {plat.label}\n"
@@ -122,6 +122,9 @@ async def amain(args, stop: asyncio.Event | None = None) -> None:
     slack = Slack.from_env([p.name for p, _ in pairs])
     pairs = [(p, f) for p, f in pairs if slack.has(p.name) or log.error("[%s] no Slack webhook; skipped", p.name)]
     stop = stop or asyncio.Event()
+    for p, f in pairs:
+        if hasattr(f, "notify"):  # browser mode: CAPTCHA requests go to this platform's channel
+            f.notify = lambda text, name=p.name: slack.alert(name, text)
     try:
         for p, f in pairs:
             await slack.alert(p.name, _startup_text(p, f, store.count(p.name)))

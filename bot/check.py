@@ -31,7 +31,8 @@ async def run(names: list[str], send: bool, limit: int) -> None:
         print(f"  {len(items)} listed, {len(ok)} pass category/keyword/admin filters")
         for p in items[: max(limit * 5, 15)]:
             reason = plat.filter_reason(p) or "OK -> would notify"
-            print(f"    {p.posted_at:%m-%d %H:%M} cat={p.category_id}/{p.extra.get('parent_category_id', '-')} "
+            when = f"{p.posted_at:%m-%d %H:%M}" if p.posted_at else "--"
+            print(f"    {when} cat={p.category_id}/{p.extra.get('parent_category_id', '-')} "
                   f"{p.title[:38]!r}: {reason}")
         final = []
         for p in ok[:limit]:

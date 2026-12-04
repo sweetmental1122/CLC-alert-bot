@@ -216,3 +216,67 @@ def test_crowdworks_group_filter_learns_from_breadcrumb(tmp_path, monkeypatch):
     assert plat._groups[999] == "ec" and (tmp_path / "crowdworks_groups.json").exists()
     assert plat.filter_reason(Project("crowdworks", "3", "x", "u", category_id=173)) is None  # known: development
     assert "excluded" in plat.filter_reason(Project("crowdworks", "4", "x", "u", category_id=3))
+
+
+# Card markup as parsed by the public Lancers bots (devx1113, ClearRise, tanasato118).
+LANCERS_CARDS = """<html><body>
+<div class="p-search-job__latest-carousel-item"><a class="p-search-job__latest-media-title" href="/work/detail/5700003">Hidden 市場価格と相違 job</a></div>
+<div class="c-media p-search-job-media">
+  <span class="c-badge c-badge--worktype-project">プロジェクト</span>
+  <a class="p-search-job-media__title c-media__title" href="/work/detail/5700001">
+    <ul class="p-search-job-media__tags"><li class="p-search-job-media__tag--new">NEW</li></ul>
+    Laravel 管理画面の改修
+  </a>
+  <ul><li class="p-search-job__division">Webシステム開発</li><li class="p-search-job__division">IT・通信</li></ul>
+  <div class="c-media__description">PHP / Laravel</div>
+  <div class="c-media__description">既存システムの管理画面を改修してください。</div>
+  <span class="p-search-job-media__price"><span class="p-search-job-media__number">50,000</span> 円 ~ <span class="p-search-job-media__number">100,000</span> 円 / 固定</span>
+  <span class="p-search-job-media__propose-number">3</span>
+  <span class="p-search-job-media__time-text">募集中</span>
+  <div class="p-search-job-media__avatar"><img class="c-avatar__image" src="//static.lancers.jp/img/a.jpg"></div>
+  <div class="p-search-job-media__avatar-note"><a href="/client/sample-co">sample-co</a></div>
+</div>
+<div class="c-media p-search-job-media">
+  <span class="c-badge c-badge--worktype-recruit">求人</span>
+  <a class="p-search-job-media__title" href="/work/detail/5700002">外部求人</a>
+</div>
+<div class="c-media p-search-job-media">
+  <a class="p-search-job-media__title" href="/work/detail/5600000">Old job</a>
+  <span class="p-search-job-media__time-text">募集終了</span>
+</div>
+</body></html>"""
+
+
+def test_lancers_cards():
+    items = {p.id: p for p in lancers.parse_list(LANCERS_CARDS)}
+    assert set(items) == {"5700001", "5700003", "5600000"}  # 求人 dropped
+    p = items["5700001"]
+    assert p.title == "Laravel 管理画面の改修"  # NEW badge stripped
+    assert p.budget == "50,000円 ~ 100,000円 / 固定"
+    assert p.category == "Webシステム開発" and p.applicants == 3
+    assert p.client_name == "sample-co" and p.client_url == "https://www.lancers.jp/client/sample-co"
+    assert p.client_avatar == "https://static.lancers.jp/img/a.jpg"
+    assert "管理画面を改修" in p.summary
+    assert items["5600000"].extra["closed"]
+    assert {q.id for q in lancers.Lancers({}).parse_page(LANCERS_CARDS)} == {"5700001", "5700003"}
+
+
+def test_lancers_challenge_detection():
+    from bot.browser import is_challenge
+
+    waf = '<html><head><title>Human Verification</title><script src="https://x.token.awswaf.com/x/challenge.js"></script></head></html>'
+    assert is_challenge(waf)
+    assert not is_challenge(LANCERS_CARDS)
+
+
+def test_lancers_real_list_and_detail():
+    items = lancers.parse_list(read("lancers_list.html"))  # saved from the live site 2026-12-04
+    assert len(items) == 20 and not any(p.extra["closed"] for p in items)
+    p = items[0]
+    assert p.id == "5637358" and p.title.startswith("業種に特化したマッチングポータルサイト開発")
+    assert p.budget.startswith("1,000,000円") and p.client_name == "officemarvelous"
+    assert p.summary.startswith("■ 依頼の目的・背景") and "経験者優遇" in p.extra["requirements"]
+    assert p.closes_at is not None
+    d = lancers.parse_list(read("lancers_list.html"))[0]
+    lancers.parse_detail(read("lancers_detail.html"), d)
+    assert d.applicants == 30

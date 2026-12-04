@@ -13,7 +13,7 @@ Each project is its own Slack message:
 
 | Field | CrowdWorks | Coconala | Lancers |
 |---|---|---|---|
-| Source of data | list page + job page + client page (3 requests per new job) | list page only (1 request per poll) | list page + job page (+ client page) |
+| Source of data | list page + job page + client page (3 requests per new job) | list page only (1 request per poll) | list page + job page (+ client page), in a Chrome window |
 | Last login | as the site gives it, e.g. 「約8時間」 | Coconala's own wording, e.g. 「33分前」 | 「最終ログイン」 text, if shown |
 | Admin filter | the site's `is_official_account` flag, plus a name list | name list | name list, plus 「公式」 text on the client page |
 
@@ -94,9 +94,14 @@ Each site gets its own loop, so a slowdown on one site doesn't delay the others.
 
   The group comes from the breadcrumb on the job page and is saved to `data/crowdworks_groups.json`, so new sub-categories are handled automatically. Groups the bot meets but doesn't watch are logged once (`learned group '...'`). iPhone/Android/Windows apps and games are dropped via `excluded_category_ids`.
 - **Coconala:** reads the site-wide request list and keeps the parent categories 11 (IT相談・システム開発) and 22 (Webサイト制作・Webデザイン). PC support, hardware, electronics and IT consulting are excluded.
-- **Lancers:** `/work/search/system` and `/work/search/web`, newest first, open jobs only.
+- **Lancers:** `/work/search/system` and `/work/search/web`, newest first, open jobs only. `type[]` leaves out 求人 ads, and `work_rank[]` 0–3 also includes jobs flagged 市場価格と相違, which are otherwise hidden from logged-out visitors.
 
-  **Since its maintenance on 2026-12-04, Lancers answers automated requests with an AWS WAF CAPTCHA** ("Human Verification"). The bot does not try to solve or get around CAPTCHAs. It posts one alert to the Lancers channel, checks again every 30 minutes, and posts again when access works.
+  **Since its maintenance on 2026-12-04, Lancers answers plain HTTP requests with an AWS WAF CAPTCHA** ("Human Verification"). The bot therefore reads Lancers through **its own Chrome window** (`browser: enabled: true` in `config.yaml`). This uses your installed Google Chrome, with a separate profile in `data\lancers_browser`.
+  - The window opens when the bot starts. Leave it open; you can minimise it. If you close it, it reopens on the next poll.
+  - When Lancers shows Human Verification, the bot posts ⚠️ to the Lancers channel, brings the window to the front and **waits until you solve it there**. It does not reload while waiting, and it reminds you every 30 minutes. Then it carries on and posts ✅.
+  - The bot never solves the CAPTCHA and never hides that the browser is automated. Each CAPTCHA also counts as a block: the polling interval (default 10 s, two pages per poll) is raised so it settles at a rate Lancers accepts.
+  - Logged-out Lancers pages show no posting date, so the closing date is worked out from 「あと6日」.
+  - Set `browser: enabled: false` to go back to plain HTTP if Lancers lifts the CAPTCHA.
 - **Excluded topics (all platforms):** projects mentioning YouTube, SNS or Instagram are not posted. The check covers the title, the summary and the full description. It ignores case and full-width/half-width differences, so ＳＮＳ and ＹｏｕＴｕｂｅ also match. It also catches the Japanese spellings (ユーチューブ, インスタグラム, インスタ), but not インスタンス, as in a server instance. Edit the top-level `exclude_keywords` / `exclude_patterns` in `config.yaml` to add more, for example TikTok.
 - **Keywords per platform:** `include_keywords` / `exclude_keywords` narrow things further, for example `["Laravel", "React"]`.
 

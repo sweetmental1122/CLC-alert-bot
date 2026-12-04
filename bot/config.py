@@ -67,6 +67,21 @@ def build(cfg: dict, only: list[str] | None = None):
         pacing_cfg = dict(pcfg.get("pacing") or {})
         pacing_cfg.setdefault("quiet_hours", cfg.get("quiet_hours"))
         pacing = PacingConfig(**pacing_cfg)
+        bcfg = pcfg.get("browser") or {}
+        if bcfg.get("enabled"):
+            from .browser import BrowserFetcher
+
+            fetcher = BrowserFetcher(
+                name,
+                cls.label,
+                pacing,
+                data_dir / "pacing.json",
+                profile_dir=data_dir / f"{name}_browser",
+                channel=bcfg.get("channel", "chrome"),
+                reminder_minutes=float(bcfg.get("reminder_minutes", 30)),
+            )
+            out.append((cls(pcfg, cfg), fetcher))
+            continue
         fetcher = Fetcher(
             name,
             pacing,
