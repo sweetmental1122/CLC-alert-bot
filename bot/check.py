@@ -2,7 +2,7 @@
 
     python -m bot.check                 # fetch each platform once, print what would be sent
     python -m bot.check lancers         # one platform
-    python -m bot.check coconala --send # also post the newest matching project to Slack
+    python -m bot.check coconala --send # also post the newest matching project to Slack, marked as a preview
 """
 from __future__ import annotations
 
@@ -29,21 +29,26 @@ async def run(names: list[str], send: bool, limit: int) -> None:
             continue
         ok = [p for p in items if plat.passes_list_filter(p)]
         print(f"  {len(items)} listed, {len(ok)} pass category/keyword/admin filters")
-        skipped_admin = [p.client_name for p in items if plat.is_admin(p)]
-        if skipped_admin:
-            print(f"  admin/official posts skipped: {sorted(set(skipped_admin))}")
+        for p in items[: max(limit * 5, 15)]:
+            reason = plat.filter_reason(p) or "OK -> would notify"
+            print(f"    {p.posted_at:%m-%d %H:%M} cat={p.category_id}/{p.extra.get('parent_category_id', '-')} "
+                  f"{p.title[:38]!r}: {reason}")
+        final = []
         for p in ok[:limit]:
             await plat.enrich(f, p)
-            flag = "  [ADMIN - would skip]" if plat.is_admin(p) else ""
+            reason = plat.filter_reason(p)  # re-check with job/client page info
+            if reason is None:
+                final.append(p)
+            flag = f"  [SKIP after job page: {reason}]" if reason else ""
             print(f"\n  - {p.title[:70]}{flag}")
             print(f"    {p.url}")
             print(f"    cat={p.category_id} posted={p.posted_at} closes={p.closes_at} applicants={p.applicants}")
             print(f"    client={p.client_name} {p.client_url} last_login={p.client_last_login_minutes}min ({p.client_last_login_text})")
             print(f"    avatar={p.client_avatar}")
             print(f"    budget={p.budget} summary={p.summary[:80]!r}")
-        if slack and ok and not plat.is_admin(ok[0]):
-            await slack.send_project(ok[0])
-            print("  -> sent newest to Slack")
+        if slack and final:
+            await slack.send_project(final[0], preview=True)
+            print(f"  -> sent preview of {final[0].id} to Slack")
         await f.aclose()
     if slack:
         await slack.aclose()

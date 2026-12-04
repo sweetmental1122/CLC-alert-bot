@@ -24,6 +24,7 @@ log = logging.getLogger("bot")
 
 async def watch(plat: Platform, f: Fetcher, store: SeenStore, slack: Slack, cfg: dict) -> None:
     seed_silently = not cfg.get("notify_existing_on_first_run", False)
+    max_per_poll = int(cfg.get("max_notifications_per_poll", 15))
     seeded = store.count(plat.name) > 0
     down_since: float | None = None
     error_alerted = False
@@ -50,19 +51,23 @@ async def watch(plat: Platform, f: Fetcher, store: SeenStore, slack: Slack, cfg:
                 seeded = True
                 # Oldest first, so Slack order = posting order (lists may come from several URLs).
                 new.sort(key=lambda p: p.posted_at.timestamp() if p.posted_at else float("inf"))
+                sent = 0
                 for p in new:
-                    if not plat.passes_list_filter(p):
+                    if reason := plat.filter_reason(p):
+                        log.debug("[%s] skip %s (%s): %s", plat.name, p.id, p.title[:40], reason)
                         store.add(p.key, plat.name, notified=False)
                         continue
                     await plat.enrich(f, p)
-                    if kw := plat.excluded_by_keyword(p):  # full description may only be known now
-                        log.info("[%s] skip %s: contains %r", plat.name, p.id, kw)
+                    # Re-check with what the job/client pages added: full description
+                    # (excluded words), category group, official-account flag.
+                    if reason := plat.filter_reason(p):
+                        log.info("[%s] skip %s (%s): %s", plat.name, p.id, p.title[:40], reason)
                         store.add(p.key, plat.name, notified=False)
                         continue
-                    if plat.is_admin(p):  # official flag may only show up on the client page
-                        log.info("[%s] skip official/admin post %s (%s)", plat.name, p.id, p.client_name)
-                        store.add(p.key, plat.name, notified=False)
-                        continue
+                    if sent >= max_per_poll:  # runaway guard; the rest go out next poll
+                        log.warning("[%s] %d+ new projects in one poll; sending the rest next poll", plat.name, sent)
+                        break
+                    sent += 1
                     if await slack.send_project(p):
                         store.add(p.key, plat.name, notified=True)
                         log.info("[%s] notified %s %s", plat.name, p.id, p.title[:60])
@@ -73,9 +78,10 @@ async def watch(plat: Platform, f: Fetcher, store: SeenStore, slack: Slack, cfg:
             if f.pacer.on_block():
                 await slack.alert(
                     plat.name,
-                    f"⚠️ {plat.label}: the site is showing a bot check / rate limit ({e}).\n"
-                    f"Pausing {f.pacer.cfg.block_cooldown / 60:.0f} min, then polling every ~{f.pacer.current:.0f}s "
-                    f"(new minimum {f.pacer.floor:.0f}s). If this repeats, set a proxy for {plat.name} in .env."
+                    f"⚠️ {plat.label}: the site is answering the bot with a CAPTCHA / bot check ({e}).\n"
+                    f"The bot does not try to get past CAPTCHAs, so {plat.label} projects can't be read right now. "
+                    f"It will check again every ~{f.pacer.cfg.block_cooldown / 60:.0f} min and post here once "
+                    f"access works again."
                 )
             delay = f.pacer.cfg.block_cooldown
 

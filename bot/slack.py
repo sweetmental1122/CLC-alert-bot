@@ -43,7 +43,7 @@ def _esc(s: str) -> str:
     return (s or "").replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
-def build_message(p: Project) -> dict:
+def build_message(p: Project, preview: bool = False) -> dict:
     icon, label = PLATFORM_STYLE.get(p.platform, ("⬜", p.platform))
     if p.client_last_login_minutes is not None:
         login = f"{p.client_last_login_minutes}分前"
@@ -73,7 +73,7 @@ def build_message(p: Project) -> dict:
 
     blocks = [
         {"type": "header", "text": {"type": "plain_text", "text": shorten(f"{icon} {p.title}", 150), "emoji": True}},
-        {"type": "context", "elements": [{"type": "mrkdwn", "text": f"*{label}*  ·  ID {p.id}  ·  検出 {datetime.now(JST):%H:%M:%S}"}]},
+        {"type": "context", "elements": [{"type": "mrkdwn", "text": f"*{label}*  ·  ID {p.id}  ·  検出 {datetime.now(JST):%H:%M:%S}" + ("  ·  🔍 *表示確認用プレビュー（新着ではありません / not a new project）*" if preview else "")}]},
         summary,
         {"type": "section", "fields": [{"type": "mrkdwn", "text": t} for t in fields]},
         {"type": "section", "text": {"type": "mrkdwn", "text": f"*🔗 Links*\n```{links}```"}},
@@ -136,8 +136,8 @@ class Slack:
                 return False
             return False
 
-    async def send_project(self, p: Project) -> bool:
-        return await self._post(self.webhooks[p.platform], build_message(p))
+    async def send_project(self, p: Project, preview: bool = False) -> bool:
+        return await self._post(self.webhooks[p.platform], build_message(p, preview))
 
     async def alert(self, platform: str, text: str) -> bool:
         url = self.alert_webhook_url or self.webhooks.get(platform)

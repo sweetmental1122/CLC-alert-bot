@@ -156,3 +156,33 @@ def test_quiet_hours_multiplier(tmp_path, monkeypatch):
     assert pc.next_delay() == 60
     monkeypatch.setattr(fm, "datetime", FakeDT(10))
     assert pc.next_delay() == 30
+
+
+# --- regressions found in production (2026-12-04) --------------------------------------
+def test_crowdworks_footer_sns_does_not_exclude():
+    """The page footer says 'SNSアカウントで利用'; only the job's own text may be checked."""
+    plat = Crowdworks({}, GLOBAL)
+    p = Project("crowdworks", "13641130", "【口コミ募集】Webデザインスクール受講経験者アンケート", "u")
+    crowdworks.parse_detail(read("crowdworks_detail_footer_sns.html"), p)
+    assert p.extra["body"] and "SNSアカウント" not in p.extra["body"]
+    assert plat.excluded_by_keyword(p) is None
+
+
+def test_crowdworks_group_filter_learns_from_breadcrumb(tmp_path, monkeypatch):
+    import bot.config as cfgmod
+
+    monkeypatch.setattr(cfgmod, "data_path", lambda name="": tmp_path / name)
+    plat = Crowdworks({"allowed_groups": ["development", "web_products", "ec"], "excluded_category_ids": [3]}, GLOBAL)
+    survey = Project("crowdworks", "1", "アンケート", "u", category_id=108)
+    assert plat.filter_reason(survey) is None  # unknown category: allowed until the job page is read
+    survey.extra.update(group="survey", enriched=True)
+    assert "not watched" in plat.filter_reason(survey)
+
+    ec = Project("crowdworks", "2", "ECサイトのWebアプリ開発", "u", category_id=999)
+    crowdworks.parse_detail(read("crowdworks_detail_ec_group.html"), ec)
+    assert ec.extra["group"] == "ec"
+    plat._learn(ec)
+    assert plat.filter_reason(ec) is None
+    assert plat._groups[999] == "ec" and (tmp_path / "crowdworks_groups.json").exists()
+    assert plat.filter_reason(Project("crowdworks", "3", "x", "u", category_id=173)) is None  # known: development
+    assert "excluded" in plat.filter_reason(Project("crowdworks", "4", "x", "u", category_id=3))

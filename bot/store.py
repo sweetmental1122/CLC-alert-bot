@@ -25,6 +25,17 @@ class SeenStore:
         )
         self.db.commit()
 
+    def was_notified(self, key: str) -> bool:
+        row = self.db.execute("SELECT notified FROM seen WHERE key=?", (key,)).fetchone()
+        return bool(row and row[0])
+
+    def mark_notified(self, key: str, platform: str) -> None:
+        self.db.execute(
+            "INSERT INTO seen VALUES (?,?,?,1) ON CONFLICT(key) DO UPDATE SET notified=1",
+            (key, platform, time.time()),
+        )
+        self.db.commit()
+
     def count(self, platform: str) -> int:
         return self.db.execute("SELECT COUNT(*) FROM seen WHERE platform=?", (platform,)).fetchone()[0]
 

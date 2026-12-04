@@ -82,22 +82,28 @@ class Platform:
                 return m.group(0)
         return None
 
-    def passes_list_filter(self, p: Project) -> bool:
+    def filter_reason(self, p: Project) -> Optional[str]:
+        """Why this project is not notified, or None if it should be."""
         if p.category_id is not None:
             if self.allowed_categories and p.category_id not in self.allowed_categories:
-                return False
+                return f"category {p.category_id} not in allowed list"
             if p.category_id in self.blocked_categories:
-                return False
+                return f"category {p.category_id} excluded"
         parent = p.extra.get("parent_category_id")
         if self.allowed_parents and parent is not None and parent not in self.allowed_parents:
-            return False
+            return f"parent category {parent} not in allowed list"
         if self.include_kw:
             hay = normalize(f"{p.title}\n{p.summary}")
             if not any(k in hay for k in self.include_kw):
-                return False
-        if self.excluded_by_keyword(p):
-            return False
-        return not self.is_admin(p)
+                return "no include_keywords match"
+        if kw := self.excluded_by_keyword(p):
+            return f"contains excluded word {kw!r}"
+        if self.is_admin(p):
+            return f"admin/official client {p.client_name!r}"
+        return None
+
+    def passes_list_filter(self, p: Project) -> bool:
+        return self.filter_reason(p) is None
 
     def is_admin(self, p: Project) -> bool:
         if p.client_is_official:

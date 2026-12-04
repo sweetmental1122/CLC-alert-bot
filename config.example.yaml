@@ -4,6 +4,8 @@
 # so you only get projects posted after the bot started.
 notify_existing_on_first_run: false
 forget_after_days: 60
+# Runaway guard: at most this many Slack posts per platform per poll (the rest follow next poll).
+max_notifications_per_poll: 15
 # If the proxy itself is unreachable, fetch directly for that request instead of missing projects.
 proxy_fallback_direct: true
 
@@ -38,15 +40,17 @@ platforms:
     # ONE request per poll: the site-wide "newest" list (all categories), filtered below.
     list_urls:
       - https://crowdworks.jp/public/jobs/search?order=new
-    # Only these sub-categories are notified:
-    #   173 Webプログラミング, 2 サイト構築・ウェブ開発, 241 Web開発・システム設計,
-    #   83 業務システム・ソフトウェア, 12 データベース, 8 サーバー・ネットワーク,
-    #   342 AWS構築, 25 システム保守, 1 PM・要件定義, 78 その他(システム開発), 7 CMS導入,
-    #   14 ホームページ作成, 15 Webデザイン, 16 HTML/CSS, 17 LP制作, 20 WordPress,
-    #   77 UI/UX, 349 レスポンシブサイト
-    #   (not included: 3 iPhoneアプリ, 4 Androidアプリ, 5 ゲーム, 9 Windowsアプリ, 282 スクレイピング)
-    allowed_category_ids: [173, 2, 241, 83, 12, 8, 342, 25, 1, 78, 7, 14, 15, 16, 17, 20, 77, 349]
-    excluded_category_ids: []
+    # Only jobs in these CrowdWorks category GROUPS are notified (CrowdWorks' own grouping,
+    # read from each job page's breadcrumb, so new sub-categories are picked up automatically):
+    #   development  = システム開発            (/public/jobs/group/development)
+    #   web_products = ホームページ制作・Webデザイン (/public/jobs/group/web_products)
+    #   ec           = ECサイト・ネットショップ構築  (/public/jobs/group/ec)
+    # Other groups the bot meets are logged once ("learned group ...") so you can add them.
+    allowed_groups: [development, web_products, ec]
+    allowed_category_ids: []
+    # Sub-categories to drop even inside those groups: 3 iPhoneアプリ, 4 Androidアプリ,
+    # 5 ゲーム, 9 Windowsアプリ (not web)
+    excluded_category_ids: [3, 4, 5, 9]
     include_keywords: []   # e.g. ["Laravel", "React"]; empty = no keyword requirement
     exclude_keywords: []   # added to the global list above
     # Accounts flagged official by CrowdWorks are skipped automatically; these too:
@@ -71,11 +75,14 @@ platforms:
     excluded_clients: ["lancers", "ランサーズ"]
     excluded_client_patterns: ["^ランサーズ", "^lancers"]
     catch_up_pages: 2
+    # Lancers currently answers automated requests with an AWS WAF CAPTCHA. The bot does
+    # not try to get past it: it checks again every 30 minutes and posts to Slack when
+    # access works again.
     pacing:
       interval: 60
       min_interval: 40
-      max_interval: 900
-      block_cooldown: 600
+      max_interval: 1800
+      block_cooldown: 1800
       detail_gap: 1.5
 
   coconala:

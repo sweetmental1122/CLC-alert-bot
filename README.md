@@ -39,6 +39,21 @@ dist  CLC-alert-bot.exe   the bot (no console window; runs in the background)
 
 Only one copy can run at a time. The bot only runs while the PC is on and you are logged in, so sleep or hibernation pauses it. To change settings, edit `config.yaml` or `.env`, then Quit and start the exe again. You can move the whole `dist` folder anywhere; keep the files together.
 
+### Why wasn't a project posted?
+
+Every skipped project is written to `dataot.log` with the reason, for example `skip 13640563 (...): group 'task' (category 108) not watched` or `contains excluded word 'sns'`. Projects that never passed the first category check are logged only with `-v`.
+
+### Recovering missed projects
+
+If projects were missed (for example because of a filter problem), Quit the bot and run, from the source folder:
+
+```powershell
+python -m bot.recover --since "2026-12-04 03:00" --db dist\data\seen.sqlite3          # list what would be sent
+python -m bot.recover --since "2026-12-04 03:00" --db dist\data\seen.sqlite3 --send   # post them
+```
+
+It re-reads the CrowdWorks and Coconala category lists back to that time and posts anything that should have been sent but wasn't. Then start the bot again.
+
 ### Running from source / rebuilding the exe
 
 ```powershell
@@ -72,9 +87,16 @@ Each site gets its own loop, so a slowdown on one site doesn't delay the others.
 
 ## Categories (defaults in `config.yaml`)
 
-- **CrowdWorks:** reads the site-wide newest list. Only the web and system sub-categories in `allowed_category_ids` (from the groups システム開発 and ホームページ制作・Webデザイン) are posted. Mobile apps, games, Windows apps and scraping are left out.
+- **CrowdWorks:** reads the site-wide newest list and keeps jobs whose CrowdWorks category group is in `allowed_groups`:
+  - `development` (システム開発)
+  - `web_products` (ホームページ制作・Webデザイン)
+  - `ec` (ECサイト・ネットショップ構築)
+
+  The group comes from the breadcrumb on the job page and is saved to `data/crowdworks_groups.json`, so new sub-categories are handled automatically. Groups the bot meets but doesn't watch are logged once (`learned group '...'`). iPhone/Android/Windows apps and games are dropped via `excluded_category_ids`.
 - **Coconala:** reads the site-wide request list and keeps the parent categories 11 (IT相談・システム開発) and 22 (Webサイト制作・Webデザイン). PC support, hardware, electronics and IT consulting are excluded.
 - **Lancers:** `/work/search/system` and `/work/search/web`, newest first, open jobs only.
+
+  **Since its maintenance on 2026-12-04, Lancers answers automated requests with an AWS WAF CAPTCHA** ("Human Verification"). The bot does not try to solve or get around CAPTCHAs. It posts one alert to the Lancers channel, checks again every 30 minutes, and posts again when access works.
 - **Excluded topics (all platforms):** projects mentioning YouTube, SNS or Instagram are not posted. The check covers the title, the summary and the full description. It ignores case and full-width/half-width differences, so ＳＮＳ and ＹｏｕＴｕｂｅ also match. It also catches the Japanese spellings (ユーチューブ, インスタグラム, インスタ), but not インスタンス, as in a server instance. Edit the top-level `exclude_keywords` / `exclude_patterns` in `config.yaml` to add more, for example TikTok.
 - **Keywords per platform:** `include_keywords` / `exclude_keywords` narrow things further, for example `["Laravel", "React"]`.
 
