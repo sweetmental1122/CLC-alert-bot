@@ -17,7 +17,7 @@ from .fetcher import Blocked, Fetcher, SiteDown
 from .platforms.base import Platform
 from .slack import Slack
 from .store import SeenStore
-from .util import JST
+from .util import JST, seconds_until_active
 
 log = logging.getLogger("bot")
 
@@ -29,8 +29,16 @@ async def watch(plat: Platform, f: Fetcher, store: SeenStore, slack: Slack, cfg:
     down_since: float | None = None
     error_alerted = False
     log.info("[%s] watching %s every ~%.0fs", plat.name, plat.list_urls(), f.pacer.current)
+    active_hours = plat.cfg.get("active_hours")  # e.g. Lancers: maintenance 23:00-08:00 every night
 
     while True:
+        if (asleep := seconds_until_active(active_hours)) > 0:
+            log.info("[%s] outside active hours; sleeping %.1f h until %02d:00 JST",
+                     plat.name, asleep / 3600, int(active_hours.get("start", 0)))
+            down_since, error_alerted = None, False
+            await asyncio.sleep(asleep + 5)
+            log.info("[%s] active hours: resuming", plat.name)
+            continue
         delay = f.pacer.next_delay()
         try:
             t0 = time.monotonic()

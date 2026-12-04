@@ -66,3 +66,19 @@ def shorten(s: str, n: int) -> str:
     s = re.sub(r"[ \t　]+", " ", (s or "").replace("\r", "")).strip()
     s = re.sub(r"\n{2,}", "\n", s)
     return s if len(s) <= n else s[: n - 1].rstrip() + "…"
+
+
+def seconds_until_active(hours: Optional[dict], now: Optional[datetime] = None) -> float:
+    """0 inside active_hours ({start: 8, end: 23}, JST, end exclusive), else seconds until `start`."""
+    if not hours:
+        return 0.0
+    now = now or datetime.now(JST)
+    start, end = int(hours.get("start", 0)), int(hours.get("end", 24))
+    h = now.hour
+    inside = start <= h < end if start <= end else (h >= start or h < end)
+    if inside:
+        return 0.0
+    nxt = now.replace(hour=start, minute=0, second=0, microsecond=0)
+    if nxt <= now:
+        nxt += timedelta(days=1)
+    return (nxt - now).total_seconds()

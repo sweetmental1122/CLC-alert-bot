@@ -78,6 +78,9 @@ platforms:
     excluded_clients: ["lancers", "ランサーズ"]
     excluded_client_patterns: ["^ランサーズ", "^lancers"]
     catch_up_pages: 2
+    # Lancers is in maintenance every night 23:00-08:00 JST: the bot sleeps then (no
+    # requests, no alerts) and resumes at 08:00.
+    active_hours: {start: 8, end: 23}
     # Since 2026-12-04 Lancers answers plain HTTP requests with an AWS WAF CAPTCHA, so the
     # bot reads it through its own visible Chrome window (profile: data/lancers_browser).
     # When Lancers shows "Human Verification", the bot posts to the Lancers Slack channel and
@@ -88,7 +91,8 @@ platforms:
       channel: chrome          # your installed Google Chrome; "" = Playwright's own Chromium
       reminder_minutes: 30     # re-post the "please solve it" message this often
     pacing:
-      interval: 10             # each poll loads 2 pages in the window; a CAPTCHA raises the floor
+      interval: 10             # each poll loads 2 pages. The CAPTCHA returns 60 min after each solve
+                               # at any speed (measured 2026-12-04, ~60 to ~700 pages/h), so slower doesn't help
       min_interval: 6
       max_interval: 900
       block_cooldown: 600

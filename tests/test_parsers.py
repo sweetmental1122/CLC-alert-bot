@@ -280,3 +280,15 @@ def test_lancers_real_list_and_detail():
     d = lancers.parse_list(read("lancers_list.html"))[0]
     lancers.parse_detail(read("lancers_detail.html"), d)
     assert d.applicants == 30
+
+
+def test_active_hours():
+    from datetime import datetime
+    from bot.util import JST, seconds_until_active
+
+    h = {"start": 8, "end": 23}
+    at = lambda hh, mm=0: datetime(2026, 12, 5, hh, mm, tzinfo=JST)
+    assert seconds_until_active(h, at(8)) == 0 and seconds_until_active(h, at(22, 59)) == 0
+    assert seconds_until_active(h, at(23)) == 9 * 3600  # 23:00 -> 08:00 next day
+    assert seconds_until_active(h, at(0, 30)) == 7.5 * 3600
+    assert seconds_until_active(None, at(3)) == 0
