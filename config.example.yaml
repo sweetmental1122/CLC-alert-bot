@@ -17,13 +17,13 @@ exclude_patterns:             # regular expressions
   - "(?<![a-z])sns(?![a-z])"                    # "SNS" as a word (not inside e.g. "dnsns")
   - "instagram|インスタグラム|インスタ(?!ンス)"     # "インスタ" but not "インスタンス" (server instance)
 
-# --- Night-time slowdown (JST) -----------------------------------------------------------
-# Few projects are posted at night; polling less then keeps the daily request count, and so
-# the bot-detection profile, low without slowing the daytime checks. Remove to disable.
-quiet_hours: {start: 1, end: 6, multiplier: 2}
+# --- Night-time slowdown (JST, optional) ----------------------------------------------
+# Off by default. To poll less at night, uncomment:
+# quiet_hours: {start: 1, end: 6, multiplier: 2}
 
 # --- Pacing (per platform), in seconds --------------------------------------------------
-#   interval       starting poll interval (one poll = one list-page request)
+#   interval       poll interval (one poll = one list-page request). 4 s = the previous
+#                  Discord bot's POLL_INTERVAL_SECONDS default
 #   min_interval   hard floor; with auto_tune the bot creeps from interval down to this
 #                  (10% every `tune_after` clean polls)
 #   max_interval   ceiling while backing off
@@ -58,8 +58,8 @@ platforms:
     excluded_client_patterns: ["^クラウドワークス", "^crowdworks"]
     catch_up_pages: 3
     pacing:
-      interval: 30
-      min_interval: 20
+      interval: 4
+      min_interval: 3
       max_interval: 900
       block_cooldown: 600
       detail_gap: 1.0
@@ -79,8 +79,8 @@ platforms:
     # not try to get past it: it checks again every 30 minutes and posts to Slack when
     # access works again.
     pacing:
-      interval: 60
-      min_interval: 40
+      interval: 4
+      min_interval: 3
       max_interval: 1800
       block_cooldown: 1800
       detail_gap: 1.5
@@ -103,7 +103,7 @@ platforms:
     # Keep a plain user agent: a "full Chrome" UA that doesn't run JavaScript
     # is what triggers Coconala's AWS WAF challenge.
     pacing:
-      interval: 45
-      min_interval: 30
+      interval: 4
+      min_interval: 3
       max_interval: 900
       block_cooldown: 900

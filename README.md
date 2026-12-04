@@ -6,15 +6,16 @@ Watches **CrowdWorks**, **Lancers** and **Coconala** for new web-development pro
 
 Each project is its own Slack message:
 
-- a header with a platform marker: 🟦 CrowdWorks, 🟩 Lancers, 🟧 Coconala
-- the client's avatar and a short summary
-- the posted date, closing date, applicant count at detection time, budget, client name with a profile link, and the client's last login in minutes
-- a code block with the project URL and the client URL, for easy copying, plus "Open" buttons
+- the platform name, project ID and detection time, with the channel's bot avatar beside it if `<PLATFORM>_SLACK_ICON_URL` is set
+- the title in large type
+- the description laid out with Slack rich text: headings such as 【依頼内容】 in bold, ・ / - / 1. lines as real bullet and numbered lists. Long descriptions are cut after about 1,200 characters with a note to continue on the project page.
+- the posted date, closing date, applicants at detection time, budget, the client's name (linking to their profile) and avatar, and the client's last login exactly as the platform states it (CrowdWorks 「約8時間」, Coconala 「33分前」)
+- a 🔗 Links code block with the project URL for easy copying, plus an "Open" button
 
 | Field | CrowdWorks | Coconala | Lancers |
 |---|---|---|---|
 | Source of data | list page + job page + client page (3 requests per new job) | list page only (1 request per poll) | list page + job page (+ client page) |
-| Last login | rough text from the site, e.g. 「約8時間」 = 480 min | exact timestamp → minutes | 「最終ログイン」 text, if shown |
+| Last login | as the site gives it, e.g. 「約8時間」 | Coconala's own wording, e.g. 「33分前」 | 「最終ログイン」 text, if shown |
 | Admin filter | the site's `is_official_account` flag, plus a name list | name list | name list, plus 「公式」 text on the client page |
 
 ## Running it (the .exe)
@@ -72,9 +73,8 @@ Each platform posts to its own channel through an Incoming Webhook URL set in `.
 Each site gets its own loop, so a slowdown on one site doesn't delay the others.
 
 - **One request per check:** CrowdWorks and Coconala are read from the site-wide "newest" list and filtered by category on our side. If every project on page 1 is new (a burst, or after a pause), pages 2–3 are read too, so nothing slips through.
-- **Default intervals:** CrowdWorks 30 s, Coconala 45 s, Lancers 60 s, each with ±20% random jitter.
-- **Night-time slowdown:** between 01:00 and 06:00 JST the intervals double. Few projects are posted then, and a lower daily request count keeps the bot's profile low. Configure with `quiet_hours`.
-- **Auto-tune:** after every 30 clean polls the interval drops by 10%, down to `min_interval` (CrowdWorks 20 s, Coconala 30 s, Lancers 40 s).
+- **Default interval:** 4 seconds for every site, the same as the previous Discord bot's `POLL_INTERVAL_SECONDS`, with ±20% random jitter. Minimum 3 s.
+- **Night-time slowdown:** off by default. Uncomment `quiet_hours` in `config.yaml` to poll less often at night.
 - **When a site pushes back** (403/429, an AWS WAF challenge, or a CAPTCHA page), the bot:
   - pauses for `block_cooldown`
   - doubles its interval

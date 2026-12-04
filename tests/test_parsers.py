@@ -82,9 +82,38 @@ def test_slack_message_shape():
     p.applicants, p.client_last_login_minutes, p.client_last_login_text = 4, 480, "約8時間"
     msg = build_message(p)
     kinds = [b["type"] for b in msg["blocks"]]
-    assert kinds[0] == "header" and "divider" in kinds and "actions" in kinds
+    assert kinds[:3] == ["context", "header", "rich_text"] and "divider" in kinds and "actions" in kinds
+    assert not msg["blocks"][1]["text"]["text"].startswith("🟦")  # no colour square: the bot avatar is the icon
     assert p.url in msg["text"]
-    assert any(p.url in b.get("text", {}).get("text", "") for b in msg["blocks"] if b["type"] == "section")
+    sections = [b for b in msg["blocks"] if b["type"] == "section" and "text" in b]
+    links = next(b["text"]["text"] for b in sections if "Links" in b["text"]["text"])
+    assert p.url in links and p.client_url not in links  # only the project link
+    fields = next(b for b in msg["blocks"] if b["type"] == "section" and "fields" in b)
+    assert any("約8時間" in f["text"] and "480" not in f["text"] for f in fields["fields"])  # as on the site
+    assert len(msg["blocks"][-2]["elements"]) == 1  # only the "Open" button
+
+
+def test_summary_rich_text_layout():
+    from bot.format import summary_block
+
+    raw = "【依頼内容】\n既存サイトの改修です。\nよろしくお願いします。\n\n・WordPress\n・PHP 8\n\n1. 要件定義\n2) 実装\n◯納期\n12月末"
+    els = summary_block(raw)["elements"]
+    kinds = [(e["type"], e.get("style")) for e in els]
+    assert kinds == [
+        ("rich_text_section", None), ("rich_text_section", None), ("rich_text_list", "bullet"),
+        ("rich_text_list", "ordered"), ("rich_text_section", None), ("rich_text_section", None),
+    ]
+    assert els[0]["elements"][0]["style"] == {"bold": True}  # heading
+    assert [i["elements"][0]["text"] for i in els[2]["elements"]] == ["WordPress", "PHP 8"]
+    assert [i["elements"][0]["text"] for i in els[3]["elements"]] == ["要件定義", "実装"]
+    long = summary_block("あ" * 3000)["elements"]
+    assert "続きは案件ページ" in long[-1]["elements"][0]["text"]
+
+
+def test_coconala_last_login_wording():
+    from bot.platforms.coconala import coconala_ago
+
+    assert coconala_ago(33) == "33分前" and coconala_ago(130) == "2時間前" and coconala_ago(3000) == "2日前"
 
 
 def test_pacer_backs_off_and_learns_floor(tmp_path):

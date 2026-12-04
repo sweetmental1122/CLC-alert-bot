@@ -17,6 +17,17 @@ def _budget(r: dict) -> str:
     return f"〜{(hi or lo):,}円"
 
 
+def coconala_ago(minutes) -> str:
+    """Coconala's own wording on profile pages, e.g. 「最終ログイン： 33分前」."""
+    if minutes is None:
+        return ""
+    if minutes < 60:
+        return f"{minutes}分前"
+    if minutes < 1440:
+        return f"{minutes // 60}時間前"
+    return f"{minutes // 1440}日前"
+
+
 def parse_list(html: str) -> list[Project]:
     state = NuxtState(html)
     lists = state.find_all("requestsList")
@@ -45,6 +56,7 @@ def parse_list(html: str) -> list[Project]:
                 client_url=f"{BASE}/users/{r['userId']}" if r.get("userId") else "",
                 client_avatar=(icon if icon.startswith("http") else BASE + icon) if icon else "",
                 client_last_login_minutes=minutes_since(last_login),
+                client_last_login_text=coconala_ago(minutes_since(last_login)),
                 extra={
                     "finished": bool(r.get("isRecruitmentFinished")),
                     "parent_category_id": r.get("parentMasterCategoryId"),

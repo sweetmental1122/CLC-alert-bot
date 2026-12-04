@@ -4,84 +4,13 @@ import asyncio
 import json
 import logging
 import os
-from datetime import datetime
-from typing import Optional
 
 import httpx
 
+from .format import build_message
 from .models import Project
-from .util import JST, minutes_since, shorten
 
 log = logging.getLogger(__name__)
-
-PLATFORM_STYLE = {
-    "crowdworks": ("🟦", "CrowdWorks"),
-    "lancers": ("🟩", "Lancers"),
-    "coconala": ("🟧", "ココナラ"),
-}
-
-
-def _fmt_dt(dt: Optional[datetime], with_ago: bool = False) -> str:
-    if not dt:
-        return "—"
-    dt = dt.astimezone(JST)
-    s = dt.strftime("%Y-%m-%d %H:%M") if (dt.hour or dt.minute) else dt.strftime("%Y-%m-%d")
-    if with_ago and (m := minutes_since(dt)) is not None:
-        s += f"（{_fmt_minutes(m)}前）"
-    return s
-
-
-def _fmt_minutes(m: int) -> str:
-    if m < 60:
-        return f"{m}分"
-    if m < 1440:
-        return f"{m // 60}時間{m % 60}分" if m % 60 else f"{m // 60}時間"
-    return f"{m // 1440}日"
-
-
-def _esc(s: str) -> str:
-    return (s or "").replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-
-
-def build_message(p: Project, preview: bool = False) -> dict:
-    icon, label = PLATFORM_STYLE.get(p.platform, ("⬜", p.platform))
-    if p.client_last_login_minutes is not None:
-        login = f"{p.client_last_login_minutes}分前"
-        if p.client_last_login_minutes >= 60:
-            login += f"（{_fmt_minutes(p.client_last_login_minutes)}）"
-        if p.client_last_login_text and not p.client_last_login_text.endswith("前"):
-            login += f" ※サイト表示: {p.client_last_login_text}"
-    else:
-        login = p.client_last_login_text or "—"
-
-    summary = {"type": "section", "text": {"type": "mrkdwn", "text": _esc(shorten(p.summary, 600)) or "（概要なし）"}}
-    if p.client_avatar and not p.client_avatar.lower().split("?")[0].endswith(".svg"):
-        summary["accessory"] = {"type": "image", "image_url": p.client_avatar, "alt_text": p.client_name or "client"}
-
-    fields = [
-        f"*📅 掲載日 / Posted*\n{_fmt_dt(p.posted_at, with_ago=True)}",
-        f"*⏳ 締切 / Closes*\n{_fmt_dt(p.closes_at)}",
-        f"*👥 応募数 / Applicants*\n{p.applicants if p.applicants is not None else '—'}",
-        f"*💴 予算 / Budget*\n{_esc(p.budget) or '—'}",
-        f"*🧑‍💼 クライアント / Client*\n<{p.client_url}|{_esc(p.client_name)}>" if p.client_url else f"*🧑‍💼 クライアント / Client*\n{_esc(p.client_name) or '—'}",
-        f"*🕒 最終ログイン / Last login*\n{login}",
-    ]
-    links = p.url + ("\n" + p.client_url if p.client_url else "")
-    buttons = [{"type": "button", "text": {"type": "plain_text", "text": "案件を開く / Open"}, "url": p.url, "style": "primary"}]
-    if p.client_url:
-        buttons.append({"type": "button", "text": {"type": "plain_text", "text": "クライアント / Client"}, "url": p.client_url})
-
-    blocks = [
-        {"type": "header", "text": {"type": "plain_text", "text": shorten(f"{icon} {p.title}", 150), "emoji": True}},
-        {"type": "context", "elements": [{"type": "mrkdwn", "text": f"*{label}*  ·  ID {p.id}  ·  検出 {datetime.now(JST):%H:%M:%S}" + ("  ·  🔍 *表示確認用プレビュー（新着ではありません / not a new project）*" if preview else "")}]},
-        summary,
-        {"type": "section", "fields": [{"type": "mrkdwn", "text": t} for t in fields]},
-        {"type": "section", "text": {"type": "mrkdwn", "text": f"*🔗 Links*\n```{links}```"}},
-        {"type": "actions", "elements": buttons},
-        {"type": "divider"},
-    ]
-    return {"text": f"{icon} [{label}] {p.title}\n{p.url}", "blocks": blocks, "unfurl_links": False, "unfurl_media": False}
-
 
 class Slack:
     """Posts through Slack Incoming Webhooks: one webhook (channel) per platform.
