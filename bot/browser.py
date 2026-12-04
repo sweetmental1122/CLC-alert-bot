@@ -152,7 +152,12 @@ class BrowserFetcher:
             if html and not is_challenge(html):
                 return html
 
-        first = self.pacer.on_block()  # slow down: we were polling too fast for Lancers
+        # Lancers' CAPTCHA comes back every 60 min whatever the polling speed (seen
+        # 2026-12-04: 60.3 and 60.4 min apart at 15 s and 22 s), so don't slow down for it.
+        # Only mark the episode, so the watcher posts ✅ once it continues.
+        first = self.pacer.blocked_since is None
+        if first:
+            self.pacer.blocked_since = time.time()
         log.warning("[%s] CAPTCHA shown; waiting for someone to solve it in the browser window", self.name)
         try:
             await page.bring_to_front()
