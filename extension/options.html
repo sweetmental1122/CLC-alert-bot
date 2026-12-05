@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Lancers → Slack watcher</title>
+<style>
+  body { font: 13px/1.45 system-ui, "Segoe UI", "Yu Gothic UI", sans-serif; margin: 0; padding: 14px 16px; width: 420px; color: #1d1d1f; }
+  h1 { font-size: 15px; margin: 0 0 10px; }
+  label { display: block; margin: 9px 0 3px; font-weight: 600; }
+  input[type=text], input[type=password], input[type=number] { width: 100%; box-sizing: border-box; padding: 5px 7px; border: 1px solid #c7c7cc; border-radius: 5px; font: inherit; }
+  .row { display: flex; gap: 10px; } .row > div { flex: 1; }
+  .hint { color: #6e6e73; font-size: 12px; margin-top: 2px; }
+  .check { display: flex; align-items: center; gap: 6px; margin-top: 10px; font-weight: 600; }
+  .buttons { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+  button { padding: 5px 10px; border: 1px solid #c7c7cc; background: #f5f5f7; border-radius: 5px; font: inherit; cursor: pointer; }
+  button.primary { background: #0a66c2; border-color: #0a66c2; color: #fff; }
+  #msg { min-height: 1.2em; margin-top: 8px; color: #0a7a2f; }
+  #status { margin-top: 10px; padding: 8px; background: #f5f5f7; border-radius: 6px; font-size: 12px; }
+  #log { max-height: 160px; overflow: auto; white-space: pre-wrap; font: 11px/1.4 ui-monospace, Consolas, monospace; margin-top: 6px; }
+</style>
+</head>
+<body>
+<h1>Lancers → Slack watcher</h1>
+
+<label for="webhook">Slack Incoming Webhook URL</label>
+<input id="webhook" type="password" placeholder="https://hooks.slack.com/services/…" autocomplete="off">
+<div class="hint">The Lancers channel's webhook (LANCERS_SLACK_WEBHOOK_URL in the bot's .env).</div>
+
+<div class="row">
+  <div><label for="interval">Reload every (s)</label><input id="interval" type="number" min="30" step="5"></div>
+  <div><label for="start">Active from (JST)</label><input id="start" type="number" min="0" max="23"></div>
+  <div><label for="end">until</label><input id="end" type="number" min="1" max="24"></div>
+</div>
+<div class="hint">One page per reload, alternating システム開発 and Web. Minimum 30 s. Lancers maintenance is 23:00–08:00.</div>
+
+<label for="mention">Mention in Human Verification alerts (optional)</label>
+<input id="mention" type="text" placeholder="&lt;@U0123ABCD&gt;">
+
+<label class="check"><input id="enabled" type="checkbox"> Watching on</label>
+
+<div class="buttons">
+  <button class="primary" id="save">Save</button>
+  <button id="test">Send test message</button>
+  <button id="check">Check now</button>
+</div>
+<div id="msg"></div>
+
+<div id="status">
+  <div id="summary">…</div>
+  <div id="log"></div>
+</div>
+<script src="slack.js"></script>
+<script src="options.js"></script>
+</body>
+</html>

@@ -84,6 +84,28 @@ Each site gets its own loop, so a slowdown on one site doesn't delay the others.
 
 **Proxies:** set `PROXY_URL` for all sites, or `CROWDWORKS_PROXY` / `LANCERS_PROXY` / `COCONALA_PROXY` per site. Both `http://user:pass@host:port` and the provider format `host:port:user:pass` work. If the proxy refuses a connection, the bot retries through it twice more. Only if it still fails does that one request go out directly, so no projects are missed. Set `proxy_fallback_direct: false` in `config.yaml` to turn this off.
 
+## Lancers in your own Chrome (extension)
+
+`extension\` is a Chrome extension that acts as an automatic F5. It reloads the Lancers search pages (システム開発 and Web, alternately) in a pinned tab of **your everyday Chrome** and posts new projects to Slack, in the same layout and with the same filters as the bot.
+
+It exists because Lancers asks the bot's Chrome window for Human Verification every hour, while people refreshing in a normal Chrome aren't asked. That window is remote-controlled by Playwright, and Chrome openly reports that to every page. The extension doesn't hide or fake anything and never solves a CAPTCHA. If Lancers shows Human Verification in its tab, it stops reloading, posts ⚠️ to Slack, waits until you have solved it, then posts ✅.
+
+**Install (once):**
+1. In your normal Chrome, open `chrome://extensions`, turn on **Developer mode** (top right) and click **Load unpacked**. Choose the `extension` folder. Don't do this in the bot's own Chrome window.
+2. Click the puzzle icon in the toolbar, then the pin next to *Lancers → Slack watcher*, then its icon.
+3. Paste the Lancers channel's Slack webhook (`LANCERS_SLACK_WEBHOOK_URL` in `.env`). Click **Save**, then **Send test message**.
+4. A pinned Lancers tab opens. Leave Chrome running; the tab can stay in the background. The first load of each list is only remembered, and from then on new projects are posted.
+
+**Settings (in the extension's window):**
+- reload interval: default 30 s per page, which is also Chrome's minimum
+- active hours: default 08:00–23:00 JST, because of Lancers' nightly maintenance
+- an optional Slack mention for the ⚠️ alerts
+- an on/off switch
+
+The window also shows the last check and a short log.
+
+**Don't run it alongside the bot's Lancers watcher on the same channel**, or every project is posted twice. Set `lancers: enabled: false` in `config.yaml` (then Quit and restart the exe), or give the extension a different channel's webhook.
+
 ## Categories (defaults in `config.yaml`)
 
 - **CrowdWorks:** reads the site-wide newest list and keeps jobs whose CrowdWorks category group is in `allowed_groups`:

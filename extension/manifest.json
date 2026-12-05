@@ -1,0 +1,11 @@
+{
+  "manifest_version": 3,
+  "name": "Lancers → Slack watcher",
+  "version": "1.0.0",
+  "description": "Reloads the Lancers search pages in your own Chrome (an automatic F5) and posts new projects to a Slack channel.",
+  "permissions": ["alarms", "storage", "tabs", "scripting"],
+  "host_permissions": ["https://www.lancers.jp/*", "https://hooks.slack.com/*"],
+  "background": { "service_worker": "background.js" },
+  "options_page": "options.html",
+  "action": { "default_title": "Lancers → Slack watcher", "default_popup": "options.html" }
+}
